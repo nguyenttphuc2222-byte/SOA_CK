@@ -1,0 +1,8 @@
+FROM node:24-bookworm-slim
+WORKDIR /service
+COPY services/report/package.json services/report/package-lock.json ./
+RUN npm ci --omit=dev
+COPY src/report-service.mjs src/export-metrics.mjs ./
+USER node
+CMD ["node", "report-service.mjs"]
+

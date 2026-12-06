@@ -1,0 +1,201 @@
+{
+  "uid": "tdtu-excel",
+  "title": "TDTU ĐRL – Xuất Excel",
+  "schemaVersion": 40,
+  "version": 1,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Trạng thái hai dịch vụ",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tdtu-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=~\"app|report-service\"}",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tdtu-prom"
+          }
+        }
+      ],
+      "options": {
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Xuất Excel thành công tại app",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tdtu-prom"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "tdtu_report_exports_total{job=\"app\",result=\"success\"}",
+          "legendFormat": "Thành công",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tdtu-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Xuất Excel thất bại tại app",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tdtu-prom"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "tdtu_report_exports_total{job=\"app\",result=\"error\"}",
+          "legendFormat": "Thất bại",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tdtu-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Số lượt theo dịch vụ từ khi khởi động",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tdtu-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "tdtu_report_exports_total",
+          "legendFormat": "{{job}} · {{result}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tdtu-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Thời gian trung bình mỗi lượt trong 5 phút",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tdtu-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(job)(rate(tdtu_report_export_duration_seconds_sum[5m])) / (sum by(job)(rate(tdtu_report_export_duration_seconds_count[5m])) > 0)",
+          "legendFormat": "{{job}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tdtu-prom"
+          }
+        }
+      ]
+    }
+  ]
+}

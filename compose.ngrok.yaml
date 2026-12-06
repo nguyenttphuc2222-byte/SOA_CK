@@ -1,0 +1,16 @@
+services:
+  app:
+    environment:
+      BASE_URL: ${TDTU_PUBLIC_URL:?Missing public HTTPS origin}
+    networks:
+      - default
+      - tunnel
+  ngrok:
+    image: ngrok/ngrok:3
+    command: ["http", "--url=${TDTU_PUBLIC_URL:?Missing public HTTPS origin}", "--inspect=false", "http://app:3020"]
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:?Missing ngrok authtoken}
+    networks:
+      - tunnel
+networks:
+  tunnel: {}

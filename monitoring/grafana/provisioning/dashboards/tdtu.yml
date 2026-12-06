@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: TDTU
+    type: file
+    folder: TDTU
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/tdtu-dashboards

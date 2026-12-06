@@ -1,0 +1,25 @@
+{
+  "name": "tdtu-drl-ver2",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ứng dụng TDTU ĐRL theo dõi ba nội dung điểm rèn luyện",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env scripts/start-node.mjs",
+    "dev": "node --watch --env-file-if-exists=.env scripts/start-node.mjs",
+    "test": "node --test",
+    "test:browser": "node scripts/browser-check.mjs"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "google-auth-library": "^10.3.0",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.1",
+    "prettier": "^3.9.10"
+  }
+}

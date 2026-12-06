@@ -1,0 +1,32 @@
+name: tdtu-drl-report-demo
+services:
+  app:
+    build: .
+    depends_on:
+      report-service:
+        condition: service_healthy
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3020
+      BASE_URL: http://localhost:3120
+      DEMO_ENABLED: 'true'
+      REMINDER_MODE: 'off'
+      DATA_DIR: /app/data-ver2-demo
+      REPORT_SERVICE_URL: http://report-service:3031
+    ports:
+      - '127.0.0.1:3120:3020'
+    volumes:
+      - demo-only:/app/data-ver2-demo
+  report-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.report
+    environment:
+      REPORT_HOST: 0.0.0.0
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3031/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  demo-only:

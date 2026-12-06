@@ -1,0 +1,13 @@
+node_modules
+.git
+data-ver2
+data-ver2-demo
+.env
+.env.*
+.tools
+artifacts
+tests
+test-results
+playwright-report
+*.sqlite*
+*.log
