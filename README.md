@@ -25,17 +25,62 @@ git clone --branch main https://github.com/nguyenttphuc2222-byte/SOA_CK.git TDTU
 cd TDTU-DRL-ver2
 ```
 
-Nếu nhận bài dưới dạng ZIP, giải nén toàn bộ và mở thư mục chứa CHAY_APP.bat. Khi dùng Git, kiểm tra có Dockerfile.report, compose.ngrok.yaml và monitoring trước khi làm tiếp. Chỉ chạy từ một bản sao của dự án.
+Nếu nhận bài dưới dạng ZIP, giải nén toàn bộ và mở thư mục chứa CHAY_APP.bat. Gói nộp chứa các cập nhật cục bộ chưa push lên GitHub. Khi dùng Git, kiểm tra có Dockerfile.report, compose.ngrok.yaml và monitoring trước khi làm tiếp. Chỉ chạy từ một bản sao của dự án.
+
+### Chạy từ gói ZIP có cơ sở dữ liệu
+
+Giải nén toàn bộ gói và giữ hai thư mục ngang cấp như sau.
+
+```text
+BaiNop/
+├── database/tdtu-drl-ver2.sqlite
+└── source-code/
+    ├── CHAY_APP.bat
+    ├── compose.yaml
+    └── scripts/
+```
+
+Thiết lập Google Cloud theo mục 3, mở CHAY_APP.bat và chọn Local hoặc ngrok. Với DEMO_ENABLED=false, launcher tìm tệp SQLite trong thư mục database bên cạnh thư mục mã nguồn. Nếu volume tdtu-drl-ver2_ver2-data chưa có CSDL, launcher kiểm tra bản sao rồi nạp vào /app/data-ver2/tdtu-drl-ver2.sqlite trước khi app chạy. Nếu tệp bị hỏng hoặc thuộc chế độ demo, hãy kiểm tra lại bản xuất. Khi thiếu tệp nguồn, ứng dụng khởi tạo theo quy trình thông thường. Chế độ demo dùng volume riêng.
+
+Máy đã có CSDL sẽ tiếp tục dùng dữ liệu trong volume, kể cả sau khi giải nén sang thư mục khác. Muốn xem lại dữ liệu ban đầu, mở bản trong database bằng DB Browser for SQLite ở chế độ chỉ đọc hoặc chạy gói trên Docker Desktop có volume mới. Không xóa volume thật để thử lại.
 
 ## 3. Thiết lập Google Cloud
 
+### 3.1. Cấu hình đăng nhập Google
+
 1. Mở [Google Cloud Console](https://console.cloud.google.com/) rồi tạo hoặc chọn dự án.
 2. Trong **Google Auth Platform → Branding**, điền tên ứng dụng và email hỗ trợ. Trong **Audience**, chọn **External** nếu dùng Gmail cá nhân cho Điều phối viên, hoặc **Internal** nếu ứng dụng thuộc tổ chức Google Workspace TDTU và toàn bộ tài khoản thuộc tổ chức đó. Với **External / Testing**, thêm các tài khoản dùng thử trong **Test users**. [Hướng dẫn cấu hình màn hình đồng ý của Google](https://developers.google.com/workspace/guides/configure-oauth-consent)
-3. Trong **Clients → Create client**, chọn **Web application**. Thêm chính xác `http://localhost:3020/auth/google/callback` vào **Authorized redirect URIs**. Sau khi tạo, lưu **Client ID** và **Client Secret** để điền ở mục 4. [Hướng dẫn tạo thông tin xác thực OAuth](https://developers.google.com/workspace/guides/create-credentials)
+3. Trong **Clients → Create client**, chọn **Web application**. Thêm chính xác `http://localhost:3020/auth/google/callback` vào **Authorized redirect URIs**. Sau khi tạo, lưu **Client ID** và **Client Secret** để điền ở mục 5. [Hướng dẫn tạo thông tin xác thực OAuth](https://developers.google.com/workspace/guides/create-credentials)
 
 Nếu chỉ muốn xem nhanh bằng dữ liệu mẫu, bỏ qua Google Cloud, tạo .env từ .env.example và đặt DEMO_ENABLED=true. Tài khoản demo chỉ dùng cục bộ.
 
-## 4. Mở ứng dụng trên localhost
+### 3.2. Cấu hình nhắc qua Gmail thật (tùy chọn)
+
+Nếu chỉ dùng đăng nhập Google, giữ `REMINDER_MODE=off` và để trống `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` và `REMINDER_TOKEN_KEY`.
+
+1. Trong dự án Google Cloud của OAuth client dùng để gửi thư, bật **Gmail API** và thêm phạm vi `https://www.googleapis.com/auth/gmail.send` trong **Google Auth Platform → Data Access**. Nếu dùng **External / Testing**, thêm tài khoản Gmail được phép thử vào **Test users**.
+2. Chọn cách cấu hình OAuth cho Gmail. Với `BASE_URL=http://localhost:3020`, dùng một trong hai cách sau.
+   - **Dùng chung client đăng nhập.** Để trống cả `GMAIL_CLIENT_ID` và `GMAIL_CLIENT_SECRET`. Luồng cấp quyền Gmail dùng URI chuyển hướng `http://localhost:3020/auth/google/callback` của client đăng nhập.
+   - **Dùng client Gmail riêng.** Tạo OAuth client loại **Web application**. Thêm `http://localhost:3020/auth/gmail/callback` vào **Authorized redirect URIs** của client riêng. Điền **Client ID** vào `GMAIL_CLIENT_ID` và **Client Secret** của cùng client vào `GMAIL_CLIENT_SECRET`. Điền đủ hai biến. Nếu đổi `BASE_URL`, dùng địa chỉ tương ứng trong URI chuyển hướng đã đăng ký. [Tài liệu OAuth của Google](https://developers.google.com/identity/protocols/oauth2/web-server)
+3. Tùy chọn đặt `REMINDER_TOKEN_KEY` để dùng khóa riêng mã hóa thông tin ủy quyền Gmail trong SQLite. Giá trị là khóa ngẫu nhiên **32 byte**, mã hóa **base64url** thành **43 ký tự**. Chạy lệnh dưới đây trong PowerShell rồi dán kết quả vào `.env`. Nếu bỏ trống, ứng dụng dẫn xuất khóa từ Client Secret của OAuth client Gmail đang dùng.
+
+   ```powershell
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+   ```
+
+4. Đặt `DEMO_ENABLED=false` và `REMINDER_MODE=gmail` trong `.env`, rồi khởi động lại. Sinh viên mở **Thông báo**, chọn **Cấp quyền Gmail** bằng chính tài khoản Google đã đăng nhập, lưu ngày và giờ rồi bật nhắc. Giờ được tính theo Việt Nam, mặc định Chủ nhật 20:00. App gửi từ giờ đã chọn đến hết ngày đó khi máy chủ đang chạy và sinh viên có nội dung cần hỗ trợ. Mỗi mốc thứ và giờ được xử lý một lần trong tuần.
+
+Giữ khóa và Client Secret trong `.env` ngoài Git. Nếu đổi khóa riêng hoặc đổi Client Secret trong khi đang dùng khóa dẫn xuất, sinh viên có thể phải cấp quyền Gmail lại. Khi quyền gửi mất hiệu lực, app hiển thị **Cần kết nối lại**. Với OAuth **External / Testing**, quyền Gmail có thể hết hạn sau bảy ngày. [Thời hạn refresh token](https://developers.google.com/identity/protocols/oauth2#expiration)
+
+## 4. Điều kiện đăng nhập bằng email sinh viên
+
+**Sinh viên chỉ đăng nhập được bằng tài khoản Google của trường khi MSSV đã có trong danh sách sinh viên của học kỳ hiện tại.** MSSV phải khớp với phần đứng trước dấu `@` trong email sinh viên.
+
+Ví dụ, với email **523h0080@student.tdtu.edu.vn**, Điều phối viên cần nhập **`523h0080`** vào cột **MSSV** trong tệp Excel danh sách sinh viên.
+
+Nếu danh sách chưa có MSSV này, sau khi mở ứng dụng theo mục 5, Điều phối viên đăng nhập trước, vào **Nhập dữ liệu → Danh sách sinh viên** và tải lên tệp Excel đã bổ sung MSSV. Sau khi nhập thành công, sinh viên đăng nhập bằng chính email trên.
+
+## 5. Mở ứng dụng trên localhost
 
 1. Cài và mở Docker Desktop ở chế độ Linux containers. Đợi Engine sẵn sàng. Cần mạng để tải các image ở lần chạy đầu.
 2. Nhấp đúp CHAY_APP.bat. Tệp .env được tạo từ mẫu nếu chưa tồn tại. Chọn **Local**, nhập ba giá trị Google, bấm **Lưu và chạy**. Nếu thích nhập thủ công, sao chép .env.example thành .env trước rồi điền các khóa bên dưới. Giữ cấu hình BASE_URL mặc định.
@@ -52,7 +97,7 @@ Nếu chỉ muốn xem nhanh bằng dữ liệu mẫu, bỏ qua Google Cloud, t�
 
 Giữ DEMO_ENABLED=false khi dùng tài khoản thật. GOOGLE_AUTH_AUDIENCE phải khớp cấu hình External/Internal. Không đưa .env vào Git, ZIP hoặc ảnh minh chứng.
 
-## 5. Thiết lập ngrok và kiểm tra bằng điện thoại
+## 6. Thiết lập ngrok và kiểm tra bằng điện thoại
 
 1. Đăng nhập [ngrok Dashboard](https://dashboard.ngrok.com/), mở **Domains** để lấy domain được cấp. Mở [Your Authtoken](https://dashboard.ngrok.com/get-started/your-authtoken) để sao chép riêng token. Dùng domain và token của cùng tài khoản. Nếu một phiên cũ đang dùng domain, dừng phiên đó trước.
 2. Trong Google Cloud, mở Web client tại mục 3. Giữ callback localhost và thêm `https://TEN-MIEN-CUA-BAN/auth/google/callback` vào **Authorized redirect URIs**, rồi lưu. Thay TEN-MIEN-CUA-BAN bằng domain thật. Nếu có OAuth client riêng cho Gmail, thêm đường dẫn /auth/gmail/callback vào client Gmail đó.
@@ -60,28 +105,9 @@ Giữ DEMO_ENABLED=false khi dùng tài khoản thật. GOOGLE_AUTH_AUDIENCE ph�
 4. Khi thấy **Public health verified from this PC**, dùng điện thoại tắt Wi-Fi, bật 4G/5G và mở URL được in kèm đường dẫn /api/health. Nếu có trang trung gian, bấm Visit Site. Kiểm tra phản hồi có ok bằng true, sau đó mở trang chủ và đăng nhập Google.
 5. Chụp màn hình có biểu tượng di động và tên miền, che thông tin sinh viên. Nhấn Enter trong cửa sổ khởi động để đóng phiên. Prometheus và Grafana chỉ mở trên máy chủ.
 
-Nếu thấy redirect_uri_mismatch, đối chiếu chính xác URL callback của phiên chạy với Google Cloud. Nếu thấy ERR_NGROK_334, kiểm tra phiên ngrok khác đang giữ domain. Nếu trình khởi động báo container thuộc thư mục OneDrive, kiểm tra đúng bản làm việc trước khi cập nhật.
+Nếu thấy redirect_uri_mismatch, đối chiếu chính xác URL callback của phiên chạy với Google Cloud. Nếu thấy ERR_NGROK_334, kiểm tra phiên ngrok khác đang giữ domain. Xem mục 2 nếu cần chuyển giữa các bản sao.
 
-## 6. Chứng minh hai dịch vụ giao tiếp
-
-Chạy ở chế độ Local trên cổng 3020. Mở PowerShell thứ hai ngay tại thư mục chứa compose.yaml:
-
-```powershell
-docker compose ps
-docker compose logs -f app report-service
-```
-
-Đăng nhập Điều phối viên → Tổng quan → Phân bố kết quả rèn luyện → **Tải báo cáo tổng**. Mở Excel kiểm tra các sheet. Trong log, tìm cùng một mã yêu cầu ở hai dòng app và report-service. App kiểm tra quyền, đọc SQLite và gửi HTTP POST /v1/reports/xlsx; report-service tạo workbook và trả tệp. Report-service không gắn volume SQLite.
-
-## 7. Chứng minh Prometheus và Grafana giám sát đúng thao tác
-
-1. Mở [Prometheus Targets](http://localhost:9090/targets). Hai job app và report-service phải cùng UP.
-2. Mở [dashboard Xuất Excel](http://localhost:3000/d/tdtu-excel), ghi lại số lượt thành công tại app. Xuất một báo cáo từ localhost:3020 rồi đợi 5–10 giây. Số lượt tăng một nếu không có người khác đồng thời xuất.
-3. Khi không có ai cần tải báo cáo, nhấn Ctrl+C tại cửa sổ theo dõi log để về dấu nhắc PowerShell. Chạy `docker compose stop report-service`. Trang Tổng quan vẫn mở, còn xuất Excel báo lỗi. Sau một chu kỳ lấy mẫu, report-service chuyển DOWN và bộ đếm lỗi tại app tăng sau lần xuất thất bại.
-4. Chạy `docker compose start report-service`, đợi UP rồi xuất lại ở cùng tab. Khôi phục xong có thể chạy `powershell -ExecutionPolicy Bypass -File scripts/check-monitoring.ps1` để kiểm tra cả hai target và datasource.
-5. Khi trình bày, dùng ba ảnh: hai target UP, cùng mã yêu cầu trong log, dashboard thay đổi sau một thao tác thật.
-
-## 8. Kiểm thử tự động
+## 7. Kiểm thử tự động
 
 Từ thư mục gốc, với Node.js 24 trở lên:
 
@@ -96,7 +122,7 @@ Các fixture dùng SQLite bộ nhớ hoặc kho tạm. Trên Windows nếu môi 
 
 - Chọn **Điều phối viên** trong phần **Tài khoản dùng thử** để thử tổng quan có hai trang, xuất báo cáo, nhập Excel và công bố hoạt động. Danh sách mẫu có 25 Sinh viên.
 - Chọn **Sinh viên 3456h003** để xem điểm, đánh dấu dự kiến khi hoạt động mở đăng ký và thử lịch bận. Dữ liệu ban đầu có 15 điểm học thuật, 7 điểm tình nguyện và 0 điểm phong trào. Chọn **Sinh viên 523h0082** để kiểm tra danh sách dành cho Khoa Luật.
-- Để thử nhắc email, đặt `REMINDER_MODE=mock` trong `.env` khi `DEMO_ENABLED=true`, rồi khởi động lại. Trong **Thông báo**, chọn **Cấp quyền Gmail giả lập**, lưu ngày và giờ gửi rồi bật nhắc. Các link Facebook trong dữ liệu mẫu chỉ dùng để minh họa.
+- Xem [Cấu hình nhắc qua Gmail giả lập cho demo](#cấu-hình-nhắc-qua-gmail-giả-lập-cho-demo). Các liên kết Facebook trong dữ liệu mẫu chỉ dùng để minh họa.
 
 Hai biến `ACTIVE_SEMESTER_ID` và `ACTIVE_SEMESTER_NAME` chỉ đặt kỳ khi tạo cơ sở dữ liệu.
 
@@ -141,23 +167,19 @@ Trong **Hoạt động → Lịch bận theo tuần**, Sinh viên bấm một ô
 
 Sinh viên đánh dấu dự kiến trực tiếp trên thẻ hoạt động đang mở đăng ký. Tổng quan hiển thị điểm dự kiến cho từng nội dung trên thang 20. Dấu đã lưu tiếp tục được tính sau khi đóng đăng ký, đến khi hoạt động đó đã được ghi điểm chính thức cho Sinh viên.
 
-## Cấu hình nhắc qua Gmail thật
+## Cấu hình nhắc qua Gmail giả lập cho demo
 
-Nếu chỉ dùng đăng nhập Google, giữ `REMINDER_MODE=off` và để trống `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` và `REMINDER_TOKEN_KEY`.
+1. Trong thư mục chứa CHAY_APP.bat, mở tệp .env. Nếu chưa có, sao chép .env.example thành .env.
+2. Đặt hai biến sau rồi lưu tệp.
 
-1. Trong dự án Google Cloud của OAuth client dùng để gửi thư, bật **Gmail API** và thêm phạm vi `https://www.googleapis.com/auth/gmail.send` trong **Google Auth Platform → Data Access**. Nếu dùng **External / Testing**, thêm tài khoản Gmail được phép thử vào **Test users**. [Gmail API](https://developers.google.com/workspace/gmail/api/guides/sending)
-2. Chọn cách cấu hình OAuth cho Gmail. Với `BASE_URL=http://localhost:3020`, dùng một trong hai cách sau.
-   - **Dùng chung client đăng nhập.** Để trống cả `GMAIL_CLIENT_ID` và `GMAIL_CLIENT_SECRET`. Luồng cấp quyền Gmail dùng URI chuyển hướng `http://localhost:3020/auth/google/callback` của client đăng nhập.
-   - **Dùng client Gmail riêng.** Tạo OAuth client loại **Web application**. Thêm `http://localhost:3020/auth/gmail/callback` vào **Authorized redirect URIs** của client riêng. Điền **Client ID** vào `GMAIL_CLIENT_ID` và **Client Secret** của cùng client vào `GMAIL_CLIENT_SECRET`. Điền đủ hai biến. Nếu đổi `BASE_URL`, dùng địa chỉ tương ứng trong URI chuyển hướng đã đăng ký. [Tài liệu OAuth của Google](https://developers.google.com/identity/protocols/oauth2/web-server)
-3. Tùy chọn đặt `REMINDER_TOKEN_KEY` để dùng khóa riêng mã hóa thông tin ủy quyền Gmail trong SQLite. Giá trị là khóa ngẫu nhiên **32 byte**, mã hóa **base64url** thành **43 ký tự**. Chạy lệnh dưới đây trong PowerShell rồi dán kết quả vào `.env`. Nếu bỏ trống, ứng dụng dẫn xuất khóa từ Client Secret của OAuth client Gmail đang dùng.
-
-   ```powershell
-   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+   ```dotenv
+   DEMO_ENABLED=true
+   REMINDER_MODE=mock
    ```
 
-4. Đặt `DEMO_ENABLED=false` và `REMINDER_MODE=gmail` trong `.env`, rồi khởi động lại. Sinh viên mở **Thông báo**, chọn **Cấp quyền Gmail** bằng chính tài khoản Google đã đăng nhập, lưu ngày và giờ rồi bật nhắc. Giờ được tính theo Việt Nam, mặc định Chủ nhật 20:00. App gửi từ giờ đã chọn đến hết ngày đó khi máy chủ đang chạy và sinh viên có nội dung cần hỗ trợ. Mỗi mốc thứ và giờ được xử lý một lần trong tuần.
-
-Giữ khóa và Client Secret trong `.env` ngoài Git. Nếu đổi khóa riêng hoặc đổi Client Secret trong khi đang dùng khóa dẫn xuất, sinh viên có thể phải cấp quyền Gmail lại. Khi quyền gửi mất hiệu lực, app hiển thị **Cần kết nối lại**. Với OAuth **External / Testing**, quyền Gmail có thể hết hạn sau bảy ngày. [Thời hạn refresh token](https://developers.google.com/identity/protocols/oauth2#expiration)
+3. Chạy lại CHAY_APP.bat, chọn **Local** và đăng nhập bằng tài khoản Sinh viên dùng thử.
+4. Vào **Thông báo → Cấp quyền Gmail giả lập**, chọn ngày và giờ Việt Nam, bấm **Lưu lịch gửi** rồi bật nhắc. Tải lại trang để kiểm tra lịch và trạng thái kết nối.
+5. Chế độ này mô phỏng việc gửi thư trong ứng dụng. Hộp thư Gmail thật sẽ không nhận email. Dữ liệu demo nằm trong volume riêng. Để dùng CSDL kèm ZIP, chuyển về DEMO_ENABLED=false và làm theo mục 3.
 
 ## Dữ liệu SQLite trong Docker
 

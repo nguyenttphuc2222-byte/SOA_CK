@@ -1,6 +1,7 @@
 ﻿param(
     [ValidateSet('Local','Ngrok')][string]$Mode,
     [string]$PublicUrl,
+    [switch]$ExportDatabase,
     [switch]$Rebuild,
     [switch]$NoBrowser,
     [int]$WatchPid,
@@ -163,13 +164,31 @@ $watcher = $null
 try {
     try { $hasLock = $mutex.WaitOne(0) }
     catch [System.Threading.AbandonedMutexException] { $hasLock = $true }
-    if (!$hasLock) { throw 'TDTU DRL launcher is already running.' }
+    if (!$hasLock) {
+        Write-Host 'Press Enter in the previous launcher. This window will continue automatically.'
+        try { $hasLock = $mutex.WaitOne() }
+        catch [System.Threading.AbandonedMutexException] { $hasLock = $true }
+    }
     if (!(Test-Path -LiteralPath $envFile)) { Copy-Item -LiteralPath '.env.example' -Destination $envFile }
     if (!(Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Install Docker Desktop before running CHAY_APP.bat.' }
     & docker info --format '{{.ServerVersion}}' 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Open Docker Desktop and wait for the engine to start, then run CHAY_APP.bat again.' }
 
-    Assert-ProjectLocation
+    $databaseFolder = Join-Path (Split-Path -Parent $PWD.Path) 'database'
+    $databaseName = 'tdtu-drl-ver2.sqlite'
+    $databaseFile = Join-Path $databaseFolder $databaseName
+    $volume = 'tdtu-drl-ver2_ver2-data'
+    if ($ExportDatabase) {
+        & docker volume inspect $volume --format '{{.Name}}'
+        if ($LASTEXITCODE -ne 0) { throw 'Real Docker volume unavailable.' }
+        if (Test-Path -LiteralPath $databaseFile) { throw "Move the existing export first: $databaseFile" }
+        [void][IO.Directory]::CreateDirectory($databaseFolder)
+        & docker run --rm --network none -v "${volume}:/data" -v "${databaseFolder}:/out" -v "$($PWD.Path)/src:/tool:ro" node:24-bookworm-slim node /tool/copy-database.mjs "/data/$databaseName" "/out/$databaseName"
+        if ($LASTEXITCODE -ne 0) { throw 'SQLite export failed.' }
+        Write-Host "Saved $databaseFile"
+        return
+    }
+    $previousContainers = @(Assert-ProjectLocation)
     Move-LegacyNgrokProfile $envFile
     $existingTunnel = & docker ps -q --filter "label=com.docker.compose.project=$project" --filter 'label=com.docker.compose.service=ngrok'
     if ($existingTunnel) { throw 'An ngrok session is still running. Close the previous launcher before switching modes.' }
@@ -216,6 +235,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Could not build the application and report service.' }
     if ((Test-Path -LiteralPath 'data-ver2/tdtu-drl-ver2.sqlite') -or (Test-Path -LiteralPath 'data-ver2-demo/tdtu-drl-ver2.sqlite')) {
         Write-Host 'Docker uses separate SQLite volumes. Existing databases on Windows are kept as-is.'
+    }
+    if ($settings.DEMO_ENABLED -ne 'true' -and (Test-Path -LiteralPath $databaseFile -PathType Leaf)) {
+        & docker compose -p $project run --rm --no-deps -T -e TDTU_IMPORT=1 -v "${databaseFolder}:/seed:ro" app node src/copy-database.mjs "/seed/$databaseName" "/app/data-ver2/$databaseName"
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot initialize SQLite. Check the database file and volume.' }
+    }
+    foreach ($oldId in $previousContainers) {
+        & docker rm $oldId
+        if ($LASTEXITCODE -ne 0) { throw "Could not retire stopped container $oldId." }
     }
     $startTicks = (Get-Process -Id $PID).StartTime.ToUniversalTime().Ticks
     $watchArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -WatchPid $PID -WatchStartTicks $startTicks -Mode $Mode"

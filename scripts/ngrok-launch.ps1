@@ -1,4 +1,4 @@
-function Get-PublicOrigin([string]$Value) {
+﻿function Get-PublicOrigin([string]$Value) {
     $text = $Value.Trim()
     if ($text -notmatch '://') { $text = 'https://' + $text }
     if ($text -notmatch '^https://([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}/?$') {
@@ -10,6 +10,7 @@ function Get-PublicOrigin([string]$Value) {
 function Assert-ProjectLocation {
     $ids = @(& docker ps -aq --filter "label=com.docker.compose.project=$project")
     if ($LASTEXITCODE -ne 0) { throw 'Could not verify Compose container ownership.' }
+    $running = @()
     foreach ($id in $ids) {
         # No quoted dictionary key in a Go template: Windows PowerShell 5.1
         # strips embedded quotes when passing arguments to native executables.
@@ -19,11 +20,26 @@ function Assert-ProjectLocation {
         $folder = $labels.'com.docker.compose.project.working_dir'
         if ([string]::IsNullOrWhiteSpace($folder)) { throw "No Compose working directory label on container $id. No containers were changed." }
         if ([IO.Path]::GetFullPath($folder).TrimEnd('\','/') -ne (Get-Location).Path.TrimEnd('\','/')) {
-            throw "Container $id was created from '$folder'. Current folder: '$(Get-Location)'. Verify both locations before changing containers."
+            $service = $labels.'com.docker.compose.service'
+            if ($service -notin @('app','report-service','grafana','prometheus','ngrok')) {
+                throw "Unknown service $service in $folder."
+            }
+            $status = & docker inspect --format '{{.State.Status}}' $id
+            if ($LASTEXITCODE -ne 0) { throw "Cannot inspect $id" }
+            if ($status -notin @('created','exited')) {
+                Write-Host "Active project at $folder. Close its launcher to switch folders."
+                $running += $id
+            }
+            Write-Host "Switching $service from $folder to $PWD"
+            $id
         }
     }
+    if ($running.Count) {
+        if ((Read-Host 'Stop the old Docker containers and switch folders? [y/N]') -ne 'y') { throw 'Switch cancelled.' }
+        & docker stop @running | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot stop old containers.' }
+    }
 }
-
 function Test-PublicHealth([string]$Origin) {
     for ($i = 0; $i -lt 10; $i++) {
         try {
